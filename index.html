@@ -214,14 +214,14 @@ const buildData = (raw) => {
 
   macs = macs.map(m => {
     const openF = openByMac.get(m.id) || [];
-    // Ayarlardan elle verilen durum, açık kayıt varmış gibi sayılır. Sunucu 5.4'ten eskiyse d.elle gelmez.
+    // Ayarlardan elle verilen durum, açık kayıt varmış gibi sayılır. Sunucu 5.5'ten eskiyse d.elle gelmez.
     const elle = d.elle ? safeStr(d.elle[m.id]) : undefined;
     let isStopped = elle === "stopped", isFault = elle === "fault";
     openF.forEach(f => {
       if (f.type === "durus") isStopped = true;
       if (f.type === "ariza" && !String(f.desc).includes("[ÇALIŞIYOR]")) isFault = true;
     });
-    return { ...m, elle, status: isFault ? "fault" : isStopped ? "stopped" : "active" };
+    return { ...m, elle, status: isStopped ? "stopped" : isFault ? "fault" : "active" };
   });
 
   return { categories: cats, machines: macs, faults: flts, maintenance: mnts };
@@ -2042,7 +2042,9 @@ const Dash = ({ data, setPg, checkPw, setModal, setRepTgt, sendData, fetchData, 
                     // --- DURUM VE ALARM MANTIĞI KONTROL MERKEZİ ---
                     const openTickets = idx.openFaultsByMac.get(m.id) || [];
                     
-                    const activeF = openTickets.find(f => f.type !== "is_emri" && !(f.type === "ariza" && String(f.desc).includes("[ÇALIŞIYOR]")));
+                    // Sebep, görünen durumla aynı türdeki kayıttan yazılır. Makine duruyorken açık arıza ayrıca gösterilir.
+                    const activeF = openTickets.find(f => m.status === "stopped" ? f.type === "durus" : f.type !== "is_emri" && !(f.type === "ariza" && String(f.desc).includes("[ÇALIŞIYOR]")));
+                    const ekAriza = m.status === "stopped" && openTickets.find(f => f.type === "ariza" && !String(f.desc).includes("[ÇALIŞIYOR]"));
                     const dueSpecialTask = openTickets.find(f => f.type === "is_emri" && new Date(f.start).getTime() <= todayMs);
                     const pendingSpecialTask = openTickets.find(f => f.type === "is_emri" && new Date(f.start).getTime() > todayMs);
                     
@@ -2123,7 +2125,7 @@ const Dash = ({ data, setPg, checkPw, setModal, setRepTgt, sendData, fetchData, 
                            <input type="checkbox" className="mac-check" style={{position:"absolute", top:2, right:2, width:12, height:12, margin:0}} checked={isChecked} onChange={(e)=>handleMacCheck(m, e.target.checked)} onClick={e=>e.stopPropagation()} title="Toplu Bakım için Seç" />
                           <div style={{fontWeight: 900, fontSize: 10, width:"100%", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", lineHeight: 1.1, padding:"0 2px", color: statusColor}}>{safeStr(m.name)}</div>
                            <div style={{fontSize: 8, marginTop: 2, fontWeight: 700, color: (m.status === "active" && !dueSpecialTask && !pendingSpecialTask && statusLabel==="ÇALIŞIYOR") ? "var(--dim)" : statusColor}}>
-                             {stopReason || statusLabel}
+                             {ekAriza ? "🔴 " : ""}{stopReason || statusLabel}
                            </div>
                         </div>
                       );
@@ -2140,6 +2142,7 @@ const Dash = ({ data, setPg, checkPw, setModal, setRepTgt, sendData, fetchData, 
                           </div>
                           <div style={{display:"flex", flexDirection:"column", alignItems:"flex-end", gap:6}}>
                             <span className="badge" style={{background: badgeBg, color: badgeColor}}>{stopReason || statusLabel}</span>
+                            {ekAriza && <span className="badge" title={cleanTag(ekAriza.desc)} style={{background:"#ef444420", color:"var(--red)"}}>🔴 Arıza: {safeStr(ekAriza.reason)}</span>}
                             <button className="btn btn-ghost btn-xs" onClick={(e)=>{e.stopPropagation(); checkPw(()=>setModal({type:"edit_machine", mac:m}));}}>Ayarlar</button>
                           </div>
                         </div>
