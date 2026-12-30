@@ -214,12 +214,14 @@ const buildData = (raw) => {
 
   macs = macs.map(m => {
     const openF = openByMac.get(m.id) || [];
-    let isStopped = false, isFault = false;
+    // Ayarlardan elle verilen durum, açık kayıt varmış gibi sayılır. Sunucu 5.4'ten eskiyse d.elle gelmez.
+    const elle = d.elle ? safeStr(d.elle[m.id]) : undefined;
+    let isStopped = elle === "stopped", isFault = elle === "fault";
     openF.forEach(f => {
       if (f.type === "durus") isStopped = true;
       if (f.type === "ariza" && !String(f.desc).includes("[ÇALIŞIYOR]")) isFault = true;
     });
-    return { ...m, status: isFault ? "fault" : isStopped ? "stopped" : "active" };
+    return { ...m, elle, status: isFault ? "fault" : isStopped ? "stopped" : "active" };
   });
 
   return { categories: cats, machines: macs, faults: flts, maintenance: mnts };
@@ -989,6 +991,7 @@ const MachineManagerModal = ({ mac, categories, onClose, sendData }) => {
   const [catId, setCatId] = useState(mac ? mac.catId : "");
   const [form, setForm] = useState(mac ? {name:mac.name, brand:mac.brand, model:mac.model, status:mac.status} : {name:"", brand:"", model:"", status:"active"});
   const [customTemplates, setCustomTemplates] = useState(mac && mac.templates ? safeObj(mac.templates) : {});
+  const [elle, setElle] = useState(mac && mac.elle);
   
   const [tplKey, setTplKey] = useState("");
   const [tplLabel, setTplLabel] = useState("");
@@ -999,6 +1002,7 @@ const MachineManagerModal = ({ mac, categories, onClose, sendData }) => {
   const handleSave = async () => {
     if(!catId || !form.name) return alert("Kategori ve Ad zorunludur!");
     const payload = { id: isEdit ? mac.id : "MAC-"+uid(), categoryId: catId, name: form.name, brand: form.brand, model: form.model, status: form.status, templates: JSON.stringify(customTemplates) };
+    if (isEdit && elle !== mac.elle) payload.elle = elle;
     const success = await sendData(isEdit ? "update_machine" : "add_machine", payload);
     if(success) onClose();
   };
@@ -1042,6 +1046,16 @@ const MachineManagerModal = ({ mac, categories, onClose, sendData }) => {
                   <div><label className="lbl">Marka</label><input className="inp" value={form.brand} onChange={e=>setForm({...form, brand: e.target.value})} /></div>
                   <div><label className="lbl">Model</label><input className="inp" value={form.model} onChange={e=>setForm({...form, model: e.target.value})} /></div>
                 </div>
+                {isEdit && mac.elle !== undefined && (
+                  <div>
+                    <label className="lbl">Makine Durumu <InfoBtn msg="Arıza kaydı açmadan makineyi durdu veya arızalı göstermek için seçin. Siz tekrar Otomatik seçene kadar öyle kalır, arıza kaydı açılıp kapansa da silinmez." /></label>
+                    <select className="inp" value={elle} onChange={e=>setElle(e.target.value)}>
+                      <option value="">Otomatik (açık kayıtlara göre)</option>
+                      <option value="stopped">Durdu (arıza dışı)</option>
+                      <option value="fault">Arızalı</option>
+                    </select>
+                  </div>
+                )}
                 <div className="grid-2" style={{marginTop:10}}>
                   <button className="btn btn-blue" style={{justifyContent:"center"}} onClick={handleSave}>💾 Kaydet</button>
                   {isEdit && <button className="btn btn-dng" style={{justifyContent:"center"}} onClick={()=>setConfirmDel(true)}>🗑 Makineyi Sil</button>}
